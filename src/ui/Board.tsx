@@ -1,13 +1,9 @@
 import { useRef, useState, type PointerEvent } from "react";
 import type { Square } from "chess.js";
+import { PieceGlyph } from "./Piece";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
 const RANKS = ["8", "7", "6", "5", "4", "3", "2", "1"] as const;
-
-const PIECE: Record<string, string> = {
-  wk: "♔", wq: "♕", wr: "♖", wb: "♗", wn: "♘", wp: "♙",
-  bk: "♚", bq: "♛", br: "♜", bb: "♝", bn: "♞", bp: "♟",
-};
 
 export type BoardPiece = { square: Square; color: "w" | "b"; type: string };
 
@@ -29,7 +25,7 @@ export function Board({ pieces, flipped, selected, targets, last, arrow, interac
   const bySquare = new Map(pieces.map((piece) => [piece.square, piece]));
   const drag = useRef<{ from: Square; moved: boolean; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
-  const [ghost, setGhost] = useState<{ glyph: string; x: number; y: number } | null>(null);
+  const [ghost, setGhost] = useState<{ color: "w" | "b"; type: string; x: number; y: number } | null>(null);
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>, square: Square) {
     if (!interactive) return;
@@ -46,7 +42,7 @@ export function Board({ pieces, flipped, selected, targets, last, arrow, interac
     current.moved = true;
     const piece = bySquare.get(current.from);
     if (!piece) return;
-    setGhost({ glyph: PIECE[`${piece.color}${piece.type}`], x: event.clientX, y: event.clientY });
+    setGhost({ color: piece.color, type: piece.type, x: event.clientX, y: event.clientY });
   }
 
   function pointerUp(event: PointerEvent<HTMLButtonElement>) {
@@ -99,7 +95,7 @@ export function Board({ pieces, flipped, selected, targets, last, arrow, interac
             >
               {file === (flipped ? "h" : "a") ? <span className="coord rank">{rank}</span> : null}
               {rank === (flipped ? "8" : "1") ? <span className="coord file">{file}</span> : null}
-              {piece ? <span className="piece">{PIECE[`${piece.color}${piece.type}`]}</span> : null}
+              {piece ? <PieceGlyph color={piece.color} type={piece.type} /> : null}
             </button>
           );
         }),
@@ -123,7 +119,9 @@ export function Board({ pieces, flipped, selected, targets, last, arrow, interac
         </svg>
       ) : null}
       {ghost ? (
-        <span className="drag-ghost" style={{ left: ghost.x, top: ghost.y }}>{ghost.glyph}</span>
+        <span className="drag-ghost" style={{ left: ghost.x, top: ghost.y }}>
+          <PieceGlyph color={ghost.color} type={ghost.type} />
+        </span>
       ) : null}
     </div>
   );

@@ -1,8 +1,8 @@
 # Chamber of Chess
 
-Play a bot, or watch two bots play each other. Every bot follows a short opening book and then a rating from 100 to 2800. After the game, download the PGN or walk through it with a coach.
+Play a House bot, or watch two of them play each other. Victor, Gabe, Ethan, Jeremy, Asher, and Max cover ratings from 250 to 1100. Players, Fictional, and the Engine stay on the lobby as coming soon. After the game, download the PGN or walk through it with a coach.
 
-Ratings from 1320 to 2800 use Stockfish 19 (`UCI_Elo`). Ratings from 100 to 1319 use Fairy-Stockfish skill levels, from −20 up to the point where Stockfish’s own dial begins. A short search means the top labels play a little under the number on the card. Nothing below 1320 is a measured human rating.
+Stockfish 19 labels candidate moves and does not choose. A move’s score is skill times that label, plus a style weight from the friend’s games, plus a small noise term. Skill rises from about 0.35 at 250 to about 0.85 at 1100. A position they have already played adds the move they chose. The six game exports are not in this repo yet, so the stored habit rates are flat and the skill term decides. The written opening books stay in the app for the review “Book” label.
 
 The bots named for public players use those players’ published opening ideas. They are opponents in this app, not the people themselves.
 
@@ -18,9 +18,9 @@ The board is at http://127.0.0.1:5173. `npm start` serves a production build and
 
 ## Deploy
 
-Vercel imports this repo as a Vite app. `vercel.json` sends the cross-origin isolation headers Fairy-Stockfish needs, so ratings under 1320 keep their skill levels. The site root is `/`.
+Vercel imports this repo as a Vite app. `vercel.json` sends cross-origin isolation headers. The site root is `/`.
 
-GitHub Pages builds from `.github/workflows/pages.yml` on every push to `main`. The workflow sets `BASE_PATH` to `/chamber-of-chess/` (the repository name). In the repository settings, Pages has to use GitHub Actions as the source. Pages cannot send isolation headers, so a bot under 1320 plays a random legal move there. Stockfish 19, the opening books, review, and the PGN download still run in the browser.
+GitHub Pages builds from `.github/workflows/pages.yml` on every push to `main`. The workflow sets `BASE_PATH` to `/chamber-of-chess/` (the repository name). In the repository settings, Pages has to use GitHub Actions as the source. Stockfish 19 lite runs in the browser on both hosts.
 
 Cerberus stays unavailable on both hosts. It needs the native binaries in `server/engines`, and those are not part of either deploy.
 
