@@ -17,6 +17,8 @@ export async function chooseMove(fen: string, elo: number, book: BookId | null, 
     }
   }
 
+  if (elo < 1320 && !crossOriginIsolated) return randomMove(legal);
+
   try {
     const client = elo >= 1320 ? getStockfish() : getFairy();
     await ensure(client);
@@ -49,6 +51,10 @@ export async function chooseMove(fen: string, elo: number, book: BookId | null, 
     // Fall through to a legal move so the game can continue.
   }
 
+  return randomMove(legal);
+}
+
+function randomMove(legal: Move[]): Move {
   return legal[Math.floor(Math.random() * legal.length)];
 }
 

@@ -386,6 +386,9 @@ function Match({ mode, humanColor, white, black, onLobby }: { mode: Mode; humanC
         </div>
         <p>{status}</p>
         <p className="note">{book}</p>
+        {weakOnThisHost(turn === "w" ? white : black, over || focus != null) ? (
+          <p className="note">Below 1320, this host plays a random legal move.</p>
+        ) : null}
         <ol className="moves">
           {pairMoves(history).map((pair, index) => (
             <li key={index}>
@@ -495,6 +498,10 @@ function arrowFor(
   const played = `${last.from}${last.to}${last.promotion ?? ""}`;
   if (played === ply.bestUci) return null;
   return { from: ply.bestUci.slice(0, 2) as Square, to: ply.bestUci.slice(2, 4) as Square };
+}
+
+function weakOnThisHost(seat: Seat, quiet: boolean): boolean {
+  return !quiet && seat.id !== "you" && seat.elo < 1320 && !crossOriginIsolated;
 }
 
 function bookNote(seat: Seat, color: "w" | "b", history: string[], quiet: boolean): string | null {

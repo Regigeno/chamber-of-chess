@@ -139,13 +139,17 @@ let stockfish: UciClient | null = null;
 let fairy: UciClient | null = null;
 let booting: Promise<void> | null = null;
 
+function engineUrl(path: string): string {
+  return `${import.meta.env.BASE_URL}${path}`;
+}
+
 export function getStockfish(): UciClient {
-  stockfish ??= new UciClient("/engines/stockfish/stockfish-19-lite-single.js");
+  stockfish ??= new UciClient(engineUrl("engines/stockfish/stockfish-19-lite-single.js"));
   return stockfish;
 }
 
 export function getFairy(): UciClient {
-  fairy ??= new UciClient("/engines/fairy/worker.js");
+  fairy ??= new UciClient(engineUrl("engines/fairy/worker.js"));
   return fairy;
 }
 

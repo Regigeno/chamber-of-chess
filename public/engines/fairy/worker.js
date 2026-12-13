@@ -1,13 +1,14 @@
 /* GPL-3.0 worker for Fairy-Stockfish. See Copying.txt in this folder. */
-importScripts("/engines/fairy/stockfish.js");
+const root = new URL("./", self.location.href);
+importScripts(new URL("stockfish.js", root).href);
 
 let ready = null;
 
 function boot() {
   if (!ready) {
     ready = Stockfish({
-      locateFile: (file) => "/engines/fairy/" + file,
-      mainScriptUrlOrBlob: new URL("/engines/fairy/stockfish.js", self.location.origin).href,
+      locateFile: (file) => new URL(file, root).href,
+      mainScriptUrlOrBlob: new URL("stockfish.js", root).href,
     }).then((engine) => {
       engine.addMessageListener((line) => postMessage(String(line)));
       return engine;
