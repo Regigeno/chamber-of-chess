@@ -19,7 +19,7 @@ export const BOTS: Bot[] = [
   {
     id: "victor",
     name: "Victor",
-    elo: 1050,
+    elo: 1100,
     adjustable: false,
     group: "House",
     whiteBook: "english",

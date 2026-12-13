@@ -1,22 +1,40 @@
-export const ELO_MIN = 100;
-export const ELO_MAX = 2800;
-export const STOCKFISH_FLOOR = 1320;
+import type { Habits } from "./style";
+import { FLAT_HABITS } from "./style";
 
-export type Strength =
-  | { engine: "stockfish"; elo: number }
-  | { engine: "fairy"; skill: number };
+export const ELO_MIN = 250;
+export const ELO_MAX = 1100;
+
+export type PlayWeights = {
+  depth: number;
+  skill: number;
+  style: number;
+  noise: number;
+  memory: number;
+  allowBlunder: boolean;
+  habits: Habits;
+};
 
 export function clampElo(elo: number): number {
   return Math.max(ELO_MIN, Math.min(ELO_MAX, Math.round(elo)));
 }
 
-/** 1320–2800 uses Stockfish's own dial. Below that, Fairy-Stockfish Skill Level. */
-export function strengthFor(elo: number, fairySkillMin = -20): Strength {
+/** 250 leans on style. 1100 follows Stockfish's label. */
+export function playWeights(elo: number, habits: Habits = FLAT_HABITS): PlayWeights {
   const rating = clampElo(elo);
-  const floor = Math.min(0, fairySkillMin);
-  if (rating >= STOCKFISH_FLOOR) return { engine: "stockfish", elo: rating };
-  const span = STOCKFISH_FLOOR - 1 - ELO_MIN;
-  const t = span <= 0 ? 1 : (rating - ELO_MIN) / span;
-  const skill = Math.round(floor + t * (0 - floor));
-  return { engine: "fairy", skill: Math.max(floor, Math.min(0, skill)) };
+  const t = (rating - ELO_MIN) / (ELO_MAX - ELO_MIN);
+  return {
+    depth: Math.round(2 + t * 4),
+    skill: 0.35 + t * 0.5,
+    style: 0.3,
+    noise: 0.05,
+    memory: 1.5,
+    allowBlunder: rating <= 500,
+    habits,
+  };
+}
+
+export function thinkMs(elo: number): number {
+  const rating = clampElo(elo);
+  const t = (rating - ELO_MIN) / (ELO_MAX - ELO_MIN);
+  return Math.round(1600 - t * 700);
 }

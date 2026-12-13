@@ -4,7 +4,9 @@ import { bookMove, isBookReply } from "./book";
 import { everyOpeningLine, openingLines } from "./books";
 import { cerberusHead } from "./cerberus";
 import { classify } from "./classify";
-import { strengthFor } from "./strength";
+import { pickCandidate, scoreCandidate, type Candidate } from "./score";
+import { FLAT_HABITS, type Habits } from "./style";
+import { clampElo, playWeights, thinkMs } from "./strength";
 
 const base = {
   centipawnLoss: 0,
@@ -54,15 +56,70 @@ describe("opening book", () => {
 });
 
 describe("strength", () => {
-  it("maps the slider onto Stockfish and Fairy-Stockfish", () => {
-    expect(strengthFor(100)).toEqual({ engine: "fairy", skill: -20 });
-    expect(strengthFor(1319)).toEqual({ engine: "fairy", skill: 0 });
-    expect(strengthFor(1320)).toEqual({ engine: "stockfish", elo: 1320 });
-    expect(strengthFor(2800)).toEqual({ engine: "stockfish", elo: 2800 });
-    expect(strengthFor(50)).toEqual({ engine: "fairy", skill: -20 });
-    expect(strengthFor(4000)).toEqual({ engine: "stockfish", elo: 2800 });
+  it("searches deeper and trusts the oracle more as the rating rises", () => {
+    expect(playWeights(250).depth).toBe(2);
+    expect(playWeights(1100).depth).toBe(6);
+    expect(playWeights(250).skill).toBeCloseTo(0.35);
+    expect(playWeights(1100).skill).toBeCloseTo(0.85);
+    expect(clampElo(50)).toBe(250);
+    expect(clampElo(4000)).toBe(1100);
+    expect(thinkMs(250)).toBe(1600);
+    expect(thinkMs(1100)).toBe(900);
   });
 });
+
+describe("score", () => {
+  const rng = () => 0.5;
+
+  it("keeps a three-piece lead ahead of a shuffle at 500", () => {
+    const lead = candidate({ tactical: 900 });
+    const shuffle = candidate({ tactical: 0, capture: true });
+    const habits: Habits = { ...FLAT_HABITS, capture: 1 };
+    const weights = playWeights(500, habits);
+    expect(scoreCandidate(lead, weights)).toBeGreaterThan(scoreCandidate(shuffle, weights));
+  });
+
+  it("lets style break a tie and still refuses a hang", () => {
+    const hang = candidate({ tactical: -800, capture: true });
+    const safe = candidate({ tactical: 0 });
+    const habits: Habits = { ...FLAT_HABITS, capture: 1 };
+    const weights = playWeights(250, habits);
+    expect(scoreCandidate(safe, weights)).toBeGreaterThan(scoreCandidate(hang, weights));
+    const styled = candidate({ tactical: 20, capture: true });
+    const plain = candidate({ tactical: 20 });
+    expect(scoreCandidate(styled, weights)).toBeGreaterThan(scoreCandidate(plain, weights));
+  });
+
+  it("follows the oracle more often at 1100 than at 250", () => {
+    const best = candidate({ tactical: 50, uci: "e2e4" });
+    const flashy = candidate({ tactical: 0, uci: "d2d4", capture: true });
+    const habits: Habits = { ...FLAT_HABITS, capture: 1 };
+    expect(pickCandidate([best, flashy], 250, habits, rng).uci).toBe("d2d4");
+    expect(pickCandidate([best, flashy], 1100, habits, rng).uci).toBe("e2e4");
+  });
+
+  it("prefers a move they have already played in this position", () => {
+    const seen = candidate({ tactical: 10, uci: "c2c4", frequency: 1 });
+    const fresh = candidate({ tactical: 40, uci: "e2e4" });
+    const weights = playWeights(500, FLAT_HABITS);
+    expect(scoreCandidate(seen, weights)).toBeGreaterThan(scoreCandidate(fresh, weights));
+  });
+});
+
+function candidate(patch: Partial<Candidate>): Candidate {
+  return {
+    uci: "a2a3",
+    tactical: 0,
+    capture: false,
+    check: false,
+    trade: false,
+    castleKing: false,
+    castleQueen: false,
+    pawnPush: false,
+    frequency: 0,
+    ...patch,
+  };
+}
 
 describe("annotations", () => {
   it("follows the first matching label", () => {

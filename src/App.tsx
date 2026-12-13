@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
-import { BOTS, GROUPS, botById, type Bot } from "./domain/bots";
-import { bookMove } from "./domain/book";
-import { openingLines } from "./domain/books";
+import { BOTS, GROUPS, botById } from "./domain/bots";
 import { ANNOTATION_NAME, GLYPH, type Annotation } from "./domain/classify";
 import { COACHES, coachLine, type CoachId } from "./domain/coaches";
 import { buildPgn, downloadText, type PgnMove } from "./domain/pgn";
-import { ELO_MAX, ELO_MIN, clampElo } from "./domain/strength";
+import { clampElo } from "./domain/strength";
 import { chooseMove } from "./engine/play";
 import { reviewWithCerberus, reviewWithStockfish, type ReviewedPly } from "./engine/review";
 import { Board } from "./ui/Board";
@@ -34,7 +32,7 @@ export function App() {
         <div>
           <div className="eyebrow">Chamber of Chess</div>
           <h1>Choose a seat at the board.</h1>
-          <p className="lede">Play a personality, or set two of them against each other. Each one keeps its opening until the position leaves the book.</p>
+          <p className="lede">Play a House bot, or set two of them against each other. The other tables are coming soon.</p>
         </div>
       </header>
       {started ? (
@@ -113,17 +111,12 @@ function Lobby(props: {
               <option value="b">Black</option>
             </select>
           </label>
-          {botById(props.opponentId).adjustable ? (
-            <EloSlider label="Engine rating" value={props.opponentElo} onChange={props.setOpponentElo} />
-          ) : null}
-          <button type="button" className="primary" onClick={props.onStart}>Start game</button>
+          <button type="button" className="primary" onClick={props.onStart} disabled={botById(props.opponentId).group !== "House"}>Start game</button>
         </div>
       ) : (
         <div className="setup">
           <BotSelect label="White" value={props.whiteId} onChange={props.setWhiteId} />
           <BotSelect label="Black" value={props.blackId} onChange={props.setBlackId} />
-          {botById(props.whiteId).adjustable ? <EloSlider label="White engine" value={props.whiteElo} onChange={props.setWhiteElo} /> : null}
-          {botById(props.blackId).adjustable ? <EloSlider label="Black engine" value={props.blackElo} onChange={props.setBlackElo} /> : null}
           <button type="button" className="primary" onClick={props.onStart}>Start game</button>
         </div>
       )}
@@ -131,24 +124,29 @@ function Lobby(props: {
         <div className="group" key={group}>
           <h2>{group}</h2>
           <div className="cards">
-            {BOTS.filter((bot) => bot.group === group).map((bot) => (
+            {BOTS.filter((bot) => bot.group === group).map((bot) => {
+              const selected = bot.id === (props.mode === "human" ? props.opponentId : props.whiteId);
+              const playable = bot.group === "House";
+              return (
               <button
                 key={bot.id}
                 type="button"
-                className={bot.id === (props.mode === "human" ? props.opponentId : props.whiteId) ? "card on" : "card"}
-                aria-pressed={bot.id === (props.mode === "human" ? props.opponentId : props.whiteId)}
+                className={`${playable ? "card" : "card soon"}${selected && playable ? " on" : ""}`}
+                aria-pressed={selected && playable}
+                disabled={!playable}
                 onClick={() => {
+                  if (!playable) return;
                   if (props.mode === "human") props.setOpponentId(bot.id);
                   else props.setWhiteId(bot.id);
                 }}
               >
                 <strong>{bot.name}</strong>
-                <span className="elo">{bot.adjustable ? `${ELO_MIN}–${ELO_MAX}` : bot.elo}</span>
+                {playable ? <span className="elo">{bot.elo}</span> : <span className="soon-label">Coming soon</span>}
                 <small>White: {bot.whiteOpening}</small>
                 <small>Black: {bot.blackOpening}</small>
                 <small>{bot.blurb}</small>
               </button>
-            ))}
+            );})}
           </div>
         </div>
       ))}
@@ -161,23 +159,10 @@ function BotSelect({ label, value, onChange }: { label: string; value: string; o
     <label>
       {label}
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {GROUPS.map((group) => (
-          <optgroup key={group} label={group}>
-            {BOTS.filter((bot) => bot.group === group).map((bot) => (
-              <option key={bot.id} value={bot.id}>{bot.name}</option>
-            ))}
-          </optgroup>
+        {BOTS.filter((bot) => bot.group === "House").map((bot) => (
+          <option key={bot.id} value={bot.id}>{bot.name}</option>
         ))}
       </select>
-    </label>
-  );
-}
-
-function EloSlider({ label, value, onChange }: { label: string; value: number; onChange: (elo: number) => void }) {
-  return (
-    <label className="slider">
-      {label}: {value}
-      <input type="range" min={ELO_MIN} max={ELO_MAX} value={value} onChange={(event) => onChange(Number(event.target.value))} />
     </label>
   );
 }
@@ -197,6 +182,8 @@ function Match({ mode, humanColor, white, black, onLobby }: { mode: Mode; humanC
   const [reviewing, setReviewing] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
   const [cerberusOk, setCerberusOk] = useState<boolean | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [fromGames, setFromGames] = useState(false);
   const token = useRef(0);
 
   const shown = useMemo(() => {
@@ -231,20 +218,26 @@ function Match({ mode, humanColor, white, black, onLobby }: { mode: Mode; humanC
     const fen = live.fen();
     const sans = history;
     const seat = turn === "w" ? white : black;
-    const bot = botById(seat.id);
-    chooseMove(fen, seat.elo, turn === "w" ? bot.whiteBook : bot.blackBook, sans)
-      .then((move) => {
+    setThinking(true);
+    chooseMove(fen, seat.elo, seat.id)
+      .then((chosen) => {
         if (token.current !== mine) return;
-        setHistory((current) => (current === sans ? [...current, move.san] : current));
+        setHistory((current) => (current === sans ? [...current, chosen.move.san] : current));
+        setFromGames(chosen.fromGames);
+        setThinking(false);
         setStep(false);
         setReview(null);
         setFocus(null);
       })
       .catch(() => {
-        if (token.current === mine) setStep(false);
+        if (token.current === mine) {
+          setThinking(false);
+          setStep(false);
+        }
       });
     return () => {
       token.current += 1;
+      setThinking(false);
     };
   }, [history, over, paused, step, focus, reviewing, mode, humanColor, turn, white, black, live]);
 
@@ -287,8 +280,10 @@ function Match({ mode, humanColor, white, black, onLobby }: { mode: Mode; humanC
   const targets = selected && humanTurn ? live.moves({ square: selected, verbose: true }).map((move) => move.to) : [];
   const verbose = shown.history({ verbose: true });
   const last = verbose.at(-1);
-  const book = bookNote(turn === "w" ? white : black, turn, history, over || focus != null);
-  const status = statusText(live, resigned, mode === "watch" && paused);
+  const book = over || focus != null ? "" : fromGames ? "From their games." : "";
+  const status = thinking && !over && focus == null
+    ? `${nameOf(turn === "w" ? white : black)} is thinking.`
+    : statusText(live, resigned, mode === "watch" && paused);
 
   async function reviewGame() {
     if (history.length === 0 || reviewing) return;
@@ -345,6 +340,7 @@ function Match({ mode, humanColor, white, black, onLobby }: { mode: Mode; humanC
   return (
     <div className="play">
       <div className="board-wrap">
+        <div className="board-frame">
         <Board
           pieces={shown.board().flatMap((row, rankIndex) =>
             row.flatMap((piece, fileIndex) => {
@@ -363,6 +359,7 @@ function Match({ mode, humanColor, white, black, onLobby }: { mode: Mode; humanC
           onPick={onPick}
           onDrag={onDrop}
         />
+        </div>
         {promo ? (
           <div className="promo" role="group" aria-label="Choose a promotion">
             {(["q", "r", "b", "n"] as const).map((piece) => (
@@ -385,10 +382,7 @@ function Match({ mode, humanColor, white, black, onLobby }: { mode: Mode; humanC
           </div>
         </div>
         <p>{status}</p>
-        <p className="note">{book}</p>
-        {weakOnThisHost(turn === "w" ? white : black, over || focus != null) ? (
-          <p className="note">Below 1320, this host plays a random legal move.</p>
-        ) : null}
+        {book ? <p className="note">{book}</p> : null}
         <ol className="moves">
           {pairMoves(history).map((pair, index) => (
             <li key={index}>
@@ -498,22 +492,6 @@ function arrowFor(
   const played = `${last.from}${last.to}${last.promotion ?? ""}`;
   if (played === ply.bestUci) return null;
   return { from: ply.bestUci.slice(0, 2) as Square, to: ply.bestUci.slice(2, 4) as Square };
-}
-
-function weakOnThisHost(seat: Seat, quiet: boolean): boolean {
-  return !quiet && seat.id !== "you" && seat.elo < 1320 && !crossOriginIsolated;
-}
-
-function bookNote(seat: Seat, color: "w" | "b", history: string[], quiet: boolean): string | null {
-  if (quiet || seat.id === "you") return null;
-  const bot: Bot = botById(seat.id);
-  const book = color === "w" ? bot.whiteBook : bot.blackBook;
-  if (!bookMove(openingLines(book), history)) return "Out of book.";
-  if (bot.id === "victor" && color === "b") {
-    if (history[0] === "d4") return "In book: Englund Gambit.";
-    if (!history[0] || history[0] === "e4") return "In book: Petrov's Defense.";
-  }
-  return `In book: ${color === "w" ? bot.whiteOpening : bot.blackOpening}.`;
 }
 
 function statusText(game: Chess, resigned: "w" | "b" | null, paused: boolean): string {
